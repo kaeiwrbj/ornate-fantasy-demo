@@ -21,4 +21,4 @@ Write the post here in Markdown.
 - Write dates as year-month-day. Newest posts show first. For several posts on one day, add a time: `2026-12-18 14:30`.
 - Comments are tied to the file name, so renaming a file disconnects its comments.
 - With `npm run dev` running, new posts show up on save. On a hosted site, rebuild and redeploy to publish them.
-- Images go in `public`: a file at `public/castle.webp` is written as `![A castle](/castle.webp)`.
+- Images go in `public`: a file at `public/castle.webp` is written as `![A castle](castle.webp)`.
