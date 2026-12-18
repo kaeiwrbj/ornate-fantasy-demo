@@ -1,25 +1,32 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
+import Markdown from 'react-markdown'
 import ShopPage from './ShopPage'
 import CartPage from './CartPage'
+import Embers from './Embers'
+import Sword from './Sword'
 import type { Item } from './shopData'
+import type { Post } from './parsePost'
+import type { Point } from './pendulum'
+import { POSTS } from './posts'
 
-interface Post {
+interface PostComment {
   id: number
-  title: string
-  body: string
+  text: string
   date: string
 }
 
-type View = 'home' | 'posts' | 'post' | 'shop' | 'cart' | 'contact'
+type View = 'home' | 'posts' | 'post' | 'shop' | 'cart'
 
-const STORAGE_KEY = 'blog-posts'
+const COMMENTS_KEY = 'blog-comments'
+
+type Comments = Record<string, PostComment[]> // keyed by post file name
 
 // shortcut: no validation of stored data, a corrupt localStorage value falls back to empty, fine for a demo
-function loadPosts(): Post[] {
+function loadComments(): Comments {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
+    return JSON.parse(localStorage.getItem(COMMENTS_KEY) ?? '{}')
   } catch {
-    return []
+    return {}
   }
 }
 
@@ -27,58 +34,55 @@ const NAV: { view: View; label: string }[] = [
   { view: 'home', label: 'Home' },
   { view: 'posts', label: 'Posts' },
   { view: 'shop', label: 'Shop' },
-  { view: 'cart', label: 'Cart' },
-  { view: 'contact', label: 'Contact me' },
 ]
 
-
-const excerpt = (text: string) => (text.length > 160 ? text.slice(0, 160) + '...' : text)
+// drops Markdown symbols and keeps link text, since previews are plain text
+const excerpt = (markdown: string) => {
+  const text = markdown.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^\s*(#+|>)\s*|[*`]/gm, '')
+  return text.length > 160 ? text.slice(0, 160) + '...' : text
+}
 
 const App = () => {
-  const [posts, setPosts] = useState<Post[]>(loadPosts)
+  const [comments, setComments] = useState<Comments>(loadComments)
   const [view, setView] = useState<View>('home')
-  const [openId, setOpenId] = useState<number | null>(null)
-  const [title, setTitle] = useState('')
-  const [body, setBody] = useState('')
+  const [openSlug, setOpenSlug] = useState('')
+  const [draft, setDraft] = useState('')
+  const [embersOn, setEmbersOn] = useState(true)
+  const [swordAt, setSwordAt] = useState<Point | null>(null) // where it was picked up, null once it has faded out
+  const [swordOn, setSwordOn] = useState(false)
   // one entry per unit added, so duplicates mean quantity
   const [cart, setCart] = useState<number[]>([])
 
   const addToCart = (item: Item) => setCart((c) => [...c, item.id])
 
-  const current = posts.find((p) => p.id === openId)
+  const current = POSTS.find((p) => p.slug === openSlug)
+  const currentComments = comments[openSlug] ?? []
 
-  const openPost = (id: number) => {
-    setOpenId(id)
+  const addComment = (slug: string, text: string) => {
+    if (!text.trim()) return
+    const comment: PostComment = { id: Date.now(), text: text.trim(), date: new Date().toLocaleString() }
+    const next = { ...comments, [slug]: [...(comments[slug] ?? []), comment] }
+    setComments(next)
+    localStorage.setItem(COMMENTS_KEY, JSON.stringify(next))
+    setDraft('')
+  }
+
+  const openPost = (slug: string) => {
+    setOpenSlug(slug)
     setView('post')
   }
 
-  const publish = (e: FormEvent) => {
-    e.preventDefault()
-    if (!body.trim()) return
-    const post: Post = {
-      id: Date.now(),
-      title: title.trim() || 'untitled',
-      body,
-      date: new Date().toLocaleString(),
-    }
-    const next = [post, ...posts]
-    setPosts(next)
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-    setTitle('')
-    setBody('')
-  }
-
   const postSummary = (post: Post) => (
-    <div className="post" key={post.id}>
+    <div className="post" key={post.slug}>
       <h3>
-        <button className="link" onClick={() => openPost(post.id)}>
+        <button className="link" onClick={() => openPost(post.slug)}>
           {post.title}
         </button>
       </h3>
-      <small>Posted {post.date}</small>
+      {post.date && <small>Posted {post.date}</small>}
       <p className="entry">{excerpt(post.body)}</p>
       <p>
-        <button className="link" onClick={() => openPost(post.id)}>
+        <button className="link" onClick={() => openPost(post.slug)}>
           Read the full post &raquo;
         </button>
       </p>
@@ -86,15 +90,19 @@ const App = () => {
   )
 
   const postList = (list: Post[]) =>
-    list.length === 0 ? <p>No posts yet. Write the first one above!</p> : list.map(postSummary)
+    list.length === 0 ? <p>No posts yet.</p> : list.map(postSummary)
 
   return (
+    <>
+    <Embers on={embersOn} />
+    {swordAt && <Sword start={swordAt} shown={swordOn} onGone={() => setSwordAt(null)} />}
+    <div className="page-frame">
     <table className="page" cellPadding={0} cellSpacing={0}>
       <tbody>
         <tr>
           <td className="banner" colSpan={2}>
             <h1>~ asdas' world ^_^ ~</h1>
-            <p className="tagline">this is my vision</p>
+            <p className="tagline">a retro jrpg journal project.</p>
           </td>
         </tr>
         <tr>
@@ -105,62 +113,62 @@ const App = () => {
                 className={view === item.view ? 'tab active' : 'tab'}
                 onClick={() => setView(item.view)}
               >
-                {item.view === 'cart' ? `Cart (${cart.length})` : item.label}
+                {item.label}
               </button>
             ))}
-            <button className="tab login" type="button">
-              Login
-            </button>
+            <span className="tabs-right">
+              {/* also shown on the cart page itself, so its tab doesn't vanish when clicked */}
+              {(view === 'shop' || view === 'cart') && (
+                <button className={view === 'cart' ? 'tab active' : 'tab'} onClick={() => setView('cart')}>
+                  Cart ({cart.length})
+                </button>
+              )}
+              <button
+                className="tab login"
+                type="button"
+                onClick={(e) => {
+                  setSwordOn(!swordOn)
+                  // a click during the fade-out brings back the same sword, still swinging
+                  if (!swordOn && !swordAt) setSwordAt({ x: e.clientX, y: e.clientY })
+                }}
+              >
+                CLICK ME
+              </button>
+            </span>
           </td>
         </tr>
         <tr>
           <td className="sidebar">
             <div className="frame">
               <h4>About</h4>
-              <p>A personal journal. Write whatever is on your mind.</p>
-              <p>
-                <small>
-                  Note: the window frames are placeholder artwork. Customize them with your own original content.
-                </small>
-              </p>
+              <p>A personal journal inspired by JRPG fantasy UI and old 2000's web design. a project by asdas.</p>
             </div>
             <div className="frame">
-              <h4>Visitors</h4>
+              <h4>Travelers Visited</h4>
               <p className="counter">000042</p>
             </div>
+            <p className="ember-toggle">
+              <button className="link" onClick={() => setEmbersOn(!embersOn)}>
+                {embersOn ? 'turn off embers' : 'turn on embers'}
+              </button>
+            </p>
           </td>
           <td className="content">
             {view === 'home' && (
               <>
                 <div className="frame">
                   <h2>Welcome!</h2>
-                  <p>Thanks for stopping by. Here are the newest entries.</p>
+                  <p>Hello and welcome to my journal! I also have a shop with many wares that will aid you on your treacherous adventure... Take a look!</p>
                 </div>
 
-                <form className="frame" onSubmit={publish}>
-                  <h4>Write a new post</h4>
-                  <p>
-                    Title: <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="post title" />
-                  </p>
-                  <textarea
-                    rows={6}
-                    value={body}
-                    onChange={(e) => setBody(e.target.value)}
-                    placeholder="type your post here..."
-                  />
-                  <p>
-                    <button type="submit">Post it</button>
-                  </p>
-                </form>
-
-                {postList(posts.slice(0, 3))}
+                {postList(POSTS.slice(0, 3))}
               </>
             )}
 
             {view === 'posts' && (
               <div className="frame">
                 <h2>All Posts</h2>
-                {postList(posts)}
+                {postList(POSTS)}
               </div>
             )}
 
@@ -169,8 +177,35 @@ const App = () => {
                 {current ? (
                   <>
                     <h2>{current.title}</h2>
-                    <small>Posted {current.date}</small>
-                    <p className="entry">{current.body}</p>
+                    {current.date && <small>Posted {current.date}</small>}
+                    <div className="markdown">
+                      <Markdown>{current.body}</Markdown>
+                    </div>
+
+                    <h4>Comments ({currentComments.length})</h4>
+                    {currentComments.map((c) => (
+                      <div className="post comment" key={c.id}>
+                        <small>{c.date}</small>
+                        <p className="entry">{c.text}</p>
+                      </div>
+                    ))}
+                    <form
+                      className="comment-form"
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        addComment(current.slug, draft)
+                      }}
+                    >
+                      <textarea
+                        rows={2}
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
+                        placeholder="leave a comment..."
+                      />
+                      <p>
+                        <button type="submit">Post comment</button>
+                      </p>
+                    </form>
                   </>
                 ) : (
                   <p>That post could not be found.</p>
@@ -186,22 +221,23 @@ const App = () => {
             {view === 'shop' && <ShopPage cartCount={cart.length} onAdd={addToCart} />}
 
             {view === 'cart' && <CartPage cart={cart} onChange={setCart} onBrowse={() => setView('shop')} />}
-
-            {view === 'contact' && (
-              <div className="frame">
-                <h2>Contact me</h2>
-                <p>A contact form is coming soon. For now, check back later!</p>
-              </div>
-            )}
           </td>
         </tr>
         <tr>
           <td className="footer" colSpan={2}>
-            Best viewed in any browser. &copy; my blog
+            <nav className="social">
+              {/* placeholder links, point these at real profiles later */}
+              <a href="#" aria-label="Instagram (placeholder)">Instagram</a>
+              <a href="#" aria-label="Twitter (placeholder)">Twitter</a>
+              <a href="#" aria-label="GitHub (placeholder)">GitHub</a>
+            </nav>
+               &copy; asdas 2026. All rights reserved.
           </td>
         </tr>
       </tbody>
     </table>
+    </div>
+    </>
   )
 }
 

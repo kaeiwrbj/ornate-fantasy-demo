@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ITEMS, money, priceOf, type Category, type Item } from './shopData'
 
-const PAGE_SIZE = 6
+const PAGE_SIZE = 12
 
 const PRICE_CAPS = [
   { value: 'any', label: 'Any price', max: Infinity },
@@ -9,7 +9,7 @@ const PRICE_CAPS = [
   { value: '20', label: 'Under $20', max: 20 },
 ]
 
-type Sort = 'name' | 'price-asc' | 'price-desc'
+type Sort = 'name' | 'new' | 'sale' | 'price-asc' | 'price-desc'
 
 interface Props {
   cartCount: number
@@ -35,8 +35,12 @@ const ShopPage = ({ cartCount, onAdd }: Props) => {
   )
 
   const sorted = [...matches].sort((a, b) => {
-    if (sort === 'name') return a.name.localeCompare(b.name)
-    return sort === 'price-asc' ? priceOf(a) - priceOf(b) : priceOf(b) - priceOf(a)
+    if (sort === 'price-asc') return priceOf(a) - priceOf(b)
+    if (sort === 'price-desc') return priceOf(b) - priceOf(a)
+    // new or on-sale items go to the front, and each group stays in name order
+    const isFirst = (item: Item) =>
+      (sort === 'new' && item.badge === 'NEW') || (sort === 'sale' && item.salePrice !== undefined)
+    return Number(isFirst(b)) - Number(isFirst(a)) || a.name.localeCompare(b.name)
   })
 
   const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE))
@@ -65,7 +69,7 @@ const ShopPage = ({ cartCount, onAdd }: Props) => {
       </p>
 
       <form className="filters" role="search" onSubmit={(e) => e.preventDefault()}>
-        <label>
+        <label className="search">
           Search{' '}
           <input
             type="search"
@@ -86,7 +90,7 @@ const ShopPage = ({ cartCount, onAdd }: Props) => {
               setPage(1)
             }}
           >
-            {['All', 'Potions', 'Weapons', 'Armor'].map((c) => (
+            {['All', 'Items', 'Weapons', 'Armor'].map((c) => (
               <option key={c} value={c}>
                 {c}
               </option>
@@ -111,14 +115,22 @@ const ShopPage = ({ cartCount, onAdd }: Props) => {
         </label>
         <label>
           Sort{' '}
-          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+          <select
+            value={sort}
+            onChange={(e) => {
+              setSort(e.target.value as Sort)
+              setPage(1)
+            }}
+          >
             <option value="name">Name</option>
+            <option value="new">New first</option>
+            <option value="sale">On sale first</option>
             <option value="price-asc">Price: low to high</option>
             <option value="price-desc">Price: high to low</option>
           </select>
         </label>
-        <button type="button" className="link" onClick={reset}>
-          Reset filters
+        <button type="button" className="link reset" onClick={reset}>
+          reset filters
         </button>
       </form>
 

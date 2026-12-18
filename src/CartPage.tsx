@@ -43,7 +43,15 @@ const CartPage = ({ cart, onChange, onBrowse }: Props) => {
             <tbody>
               {lines.map(({ item, qty }) => (
                 <tr key={item.id}>
-                  <td>{item.name}</td>
+                  <td>
+                    <div className="cart-item">
+                      {/* placeholder until items have photos */}
+                      <div className="cart-photo" aria-hidden="true">
+                        image
+                      </div>
+                      {item.name}
+                    </div>
+                  </td>
                   <td>{money(priceOf(item))}</td>
                   <td>
                     <button className="link" aria-label={`Remove one ${item.name}`} onClick={() => removeOne(item.id)}>
