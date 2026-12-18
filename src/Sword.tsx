@@ -65,7 +65,7 @@ const Sword = ({ start, shown, onGone }: Props) => {
       <img
         ref={img}
         className="sword"
-        src="/sword.webp"
+        src={`${import.meta.env.BASE_URL}sword.webp`}
         alt=""
         style={{ transform: `translate(${start.x}px, ${start.y}px) translateX(-50%)` }}
       />
