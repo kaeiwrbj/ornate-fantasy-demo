@@ -1,4 +1,7 @@
 import { useState, type FormEvent } from 'react'
+import ShopPage from './ShopPage'
+import CartPage from './CartPage'
+import type { Item } from './shopData'
 
 interface Post {
   id: number
@@ -7,7 +10,7 @@ interface Post {
   date: string
 }
 
-type View = 'home' | 'posts' | 'contact'
+type View = 'home' | 'posts' | 'post' | 'shop' | 'cart' | 'contact'
 
 const STORAGE_KEY = 'blog-posts'
 
@@ -23,14 +26,31 @@ function loadPosts(): Post[] {
 const NAV: { view: View; label: string }[] = [
   { view: 'home', label: 'Home' },
   { view: 'posts', label: 'Posts' },
+  { view: 'shop', label: 'Shop' },
+  { view: 'cart', label: 'Cart' },
   { view: 'contact', label: 'Contact me' },
 ]
+
+
+const excerpt = (text: string) => (text.length > 160 ? text.slice(0, 160) + '...' : text)
 
 const App = () => {
   const [posts, setPosts] = useState<Post[]>(loadPosts)
   const [view, setView] = useState<View>('home')
+  const [openId, setOpenId] = useState<number | null>(null)
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
+  // one entry per unit added, so duplicates mean quantity
+  const [cart, setCart] = useState<number[]>([])
+
+  const addToCart = (item: Item) => setCart((c) => [...c, item.id])
+
+  const current = posts.find((p) => p.id === openId)
+
+  const openPost = (id: number) => {
+    setOpenId(id)
+    setView('post')
+  }
 
   const publish = (e: FormEvent) => {
     e.preventDefault()
@@ -48,26 +68,33 @@ const App = () => {
     setBody('')
   }
 
+  const postSummary = (post: Post) => (
+    <div className="post" key={post.id}>
+      <h3>
+        <button className="link" onClick={() => openPost(post.id)}>
+          {post.title}
+        </button>
+      </h3>
+      <small>Posted {post.date}</small>
+      <p className="entry">{excerpt(post.body)}</p>
+      <p>
+        <button className="link" onClick={() => openPost(post.id)}>
+          Read the full post &raquo;
+        </button>
+      </p>
+    </div>
+  )
+
   const postList = (list: Post[]) =>
-    list.length === 0 ? (
-      <p>No posts yet. Write the first one above!</p>
-    ) : (
-      list.map((post) => (
-        <div className="post" key={post.id}>
-          <h3>{post.title}</h3>
-          <small>Posted {post.date}</small>
-          <p className="entry">{post.body}</p>
-        </div>
-      ))
-    )
+    list.length === 0 ? <p>No posts yet. Write the first one above!</p> : list.map(postSummary)
 
   return (
     <table className="page" cellPadding={0} cellSpacing={0}>
       <tbody>
         <tr>
           <td className="banner" colSpan={2}>
-            <h1>~ my little corner of the web ~</h1>
-            <p className="tagline">best viewed at 800x600</p>
+            <h1>~ asdas' world ^_^ ~</h1>
+            <p className="tagline">this is my vision</p>
           </td>
         </tr>
         <tr>
@@ -78,7 +105,7 @@ const App = () => {
                 className={view === item.view ? 'tab active' : 'tab'}
                 onClick={() => setView(item.view)}
               >
-                {item.label}
+                {item.view === 'cart' ? `Cart (${cart.length})` : item.label}
               </button>
             ))}
             <button className="tab login" type="button">
@@ -136,6 +163,29 @@ const App = () => {
                 {postList(posts)}
               </div>
             )}
+
+            {view === 'post' && (
+              <div className="frame">
+                {current ? (
+                  <>
+                    <h2>{current.title}</h2>
+                    <small>Posted {current.date}</small>
+                    <p className="entry">{current.body}</p>
+                  </>
+                ) : (
+                  <p>That post could not be found.</p>
+                )}
+                <p>
+                  <button className="link" onClick={() => setView('posts')}>
+                    &laquo; Back to all posts
+                  </button>
+                </p>
+              </div>
+            )}
+
+            {view === 'shop' && <ShopPage cartCount={cart.length} onAdd={addToCart} />}
+
+            {view === 'cart' && <CartPage cart={cart} onChange={setCart} onBrowse={() => setView('shop')} />}
 
             {view === 'contact' && (
               <div className="frame">
